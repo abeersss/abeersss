@@ -1,7 +1,7 @@
 # ABEERSSS
 
 **Algorithm-diverse, Bound Encapsulation with Entropy-Robust Secret Sharing & Signatures**
-Designed by **Abeer Alshammari** ([@abeersss](https://github.com/abeersss)) · Research prototype · v1 · December 2026
+Designed by **Dr. Abeer Alshammari** ([@abeersss](https://github.com/abeersss)) · Research prototype · v1 · December 2026
 
 > In late 2026, rumors spread that an AI lab had broken RSA-2048, and 21 cryptographers formed the
 > Cryptography Incident Review Group (CIRG) to coordinate the response. Whether or not that rumor holds,

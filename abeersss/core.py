@@ -2,7 +2,7 @@
 ABEERSSS v1 — Algorithm-diverse, Bound Encapsulation with Entropy-Robust
 Secret Sharing & Signatures.
 
-Designed by Abeer Alshammari (github.com/abeersss).
+Designed by Dr. Abeer Alshammari (github.com/abeersss).
 
 A triple-hybrid key encapsulation mechanism (KEM) whose session key stays
 secret as long as AT LEAST ONE of these independent hardness assumptions holds:

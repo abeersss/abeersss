@@ -1,6 +1,6 @@
 # ABEERSSS — Security Proofs (sketch level, for peer review)
 
-Author: Abeer Alshammari. Status: research prototype, **not yet peer-reviewed**.
+Author: Dr. Abeer Alshammari. Status: research prototype, **not yet peer-reviewed**.
 
 Notation: `H` = SHA3-256 with injective length-prefixed encoding `⟨·⟩`.
 Components: `KEM_L` = ML-KEM-768, `KEM_C` = Classic McEliece-348864,

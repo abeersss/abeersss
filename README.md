@@ -33,14 +33,16 @@ See [`PROOF.md`](PROOF.md) for the security reductions.
 | Correctness | 2,000 encaps/decaps round trips, 20 key pairs | **2000/2000** |
 | Tamper / CCA | 900 single-bit flips across all ciphertext parts | **900/900 rejected**, ~128/256 key bits change |
 | Randomness | NIST SP 800-22 (9 tests) on 1,048,576 key bits | **all p ≥ 0.01** |
+| Baselines | X25519, ML-KEM-768, X-Wing-style hybrid (`tests/baselines.py`) | see `results/baselines.json` |
 | Avalanche | 1-bit flips in each input (2,000 each) | 127.5–128.0 of 256 bits flip (ideal: 128) |
 | Broken-component simulation | attacker given the secrets of 2 (or all 3) broken KEMs | **50.0% bit accuracy (= guessing), 0 recoveries** |
 | Shamir 3-of-5 | 8,936-byte private key | all 10 subsets reconstruct · no 2-share subset does · joint uniformity KS p = 0.19 / 0.90 |
 | Timing side channel | dudect-style Welch t-test, 3,000 samples each | t = 0.25 (no leak at threshold 4.5) |
 
-**Finding during evaluation:** liboqs **0.14.0** ML-DSA-65 accepted **41 malformed signatures** from Wycheproof
-(z-norm bound violations) and rejected 1 valid one. liboqs 0.16.0 and the independent `dilithium-py` pass all 210.
-ABEERSSS now refuses to run on liboqs < 0.16, and its dual-signature design means one buggy verifier can't by itself let a forgery through.
+**Independent reproduction of a known verifier flaw:** on our AVX2 machine, liboqs **0.14.0** ML-DSA-65 accepted **41 malformed
+Wycheproof signatures** (missing z-norm check, FIPS 204 Alg. 8 line 13) and rejected 1 valid one. The same counts were reported for
+0.12.0–0.15.0 in [liboqs issue #2721](https://github.com/open-quantum-safe/liboqs/issues/2721) (20 Nov 2026). liboqs 0.16.0 and the
+independent `dilithium-py` pass all 210. ABEERSSS refuses liboqs < 0.16, and its dual signatures stop one faulty verifier from letting a forgery through on its own.
 
 ### Performance (median, single core, Python wrapper)
 
@@ -54,6 +56,10 @@ ABEERSSS now refuses to run on liboqs < 0.16, and its dual-signature design mean
 | Dual sign / verify | 25.4 ms / 1.3 ms | — |
 
 The trade-off is a large public key (from McEliece), which suits long-term keys exchanged once (archives, VPN gateways, firmware, government records).
+
+## Paper
+
+Full paper with formal proofs and evaluation: [`paper/abeersss.pdf`](paper/abeersss.pdf) (LaTeX source alongside).
 
 ## Run it
 

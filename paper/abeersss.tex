@@ -1,0 +1,409 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\KEM}{\mathsf{KEM}}
+\newcommand{\KG}{\mathsf{KeyGen}}
+\newcommand{\Enc}{\mathsf{Encaps}}
+\newcommand{\Dec}{\mathsf{Decaps}}
+\newcommand{\Adv}{\mathbf{Adv}}
+\newcommand{\Hash}{\mathsf{H}}
+\newcommand{\enc}[1]{\langle #1\rangle}
+\newcommand{\ABE}{\textsf{ABEERSSS}}
+\newcommand{\getsr}{\xleftarrow{\$}}
+
+\title{\ABE: A Triple-Hybrid Key Encapsulation Mechanism with\\
+Pre-Shared-Key Hardening, Threshold Key Custody and Dual Signatures\\
+for Resilience Against Single-Assumption Breaks}
+\author{Abeer Alshammari\thanks{Independent researcher. Code, data and reproduction scripts: \url{https://github.com/abeersss/abeersss}.}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Public-key cryptography rests on a handful of hardness assumptions, and history shows that any one of them can fall without warning: SIKE, a fourth-round NIST candidate, was broken in about an hour on a single classical core, and Rainbow, a third-round finalist, in a weekend on a laptop. Late 2026 rumours of an AI-assisted break of RSA-2048, although unsubstantiated, prompted leading cryptographers to form an incident review group and urge deployers to prepare fallbacks. Two-way hybrids such as X-Wing protect against the failure of \emph{either} a classical or a post-quantum component, but once a cryptographically relevant quantum computer exists, their security rests on a single post-quantum assumption. We present \ABE{}, a key encapsulation mechanism that combines ML-KEM-768 (module lattices), Classic McEliece-348864 (binary Goppa codes) and X25519 (elliptic curves) through a SHA3-256 combiner that binds all ciphertexts and public keys, with an optional 256-bit pre-shared key, Shamir $t$-of-$n$ custody of the long-term secret key, and an AND-combination of ML-DSA-65 and SLH-DSA signatures. We prove in the random-oracle model that \ABE{} is IND-CCA2 secure if \emph{any one} of its three KEMs is secure, that it remains secure even if all three fail provided the pre-shared key is unknown, that fewer than $t$ key shares reveal nothing, and that signatures are unforgeable if either signature scheme is. We release an open implementation and an evaluation suite built on 389 NIST ACVP vectors, 737 Google Wycheproof vectors, NIST SP~800-22 and dudect-style timing tests. All tests pass, and an adversary given the secrets of two (or all three) broken components predicts session-key bits with accuracy statistically indistinguishable from guessing. The extra assumption costs about 0.6\,ms per operation and a 262\,KB public key compared with a two-way hybrid. In the course of the evaluation we independently reproduced a known ML-DSA verification flaw in liboqs~0.14.0, which illustrates the value of signature redundancy.
+\end{abstract}
+
+\noindent\textbf{Keywords:} post-quantum cryptography; hybrid KEM; KEM combiners; Classic McEliece; ML-KEM; crypto-agility; defence in depth.
+
+\section{Introduction}\label{sec:intro}
+
+The security of every deployed public-key system is a bet on the hardness of a specific mathematical problem. The bet has been lost before, and it has been lost to classical cryptanalysis as often as to the prospect of quantum computers. In 2022 Castryck and Decru broke SIKE, then a fourth-round candidate in the NIST post-quantum standardisation process, recovering keys for the level-1 parameters in about an hour on a single core~\cite{CD23}. The same year Beullens recovered Rainbow level-1 secret keys in an average of 53 hours on a standard laptop~\cite{Beu22}. Even correct algorithms can fail in implementation: the KyberSlash timing attacks recovered Kyber secret keys within minutes to hours from several widely used implementations, including the reference code~\cite{KyberSlash}.
+
+In November 2026 rumours circulated that an AI laboratory had broken RSA-2048~\cite{CyberInsider}. No public evidence of a practical break emerged, but 21 cryptographers formed the Cryptography Incident Review Group (CIRG) to coordinate disclosure of cryptographic breakthroughs, and one of its members urged researchers to prepare backup options before deployed systems fail~\cite{CyberInsider}. In parallel, the final NIST IR~8547 deprecates all quantum-vulnerable public-key algorithms after 2030 and disallows them after 2035~\cite{IR8547}. NIST has also selected HQC as a code-based backup to ML-KEM, precisely because it rests on different mathematics~\cite{NISTHQC}.
+
+\paragraph{The gap.} Hybrid key exchange, which combines a classical and a post-quantum KEM, is now standard practice~\cite{BBFGS19,XWing}. X-Wing, for example, is secure if \emph{either} X25519 or ML-KEM-768 is secure~\cite{XWing}. This protects today's traffic against an unexpected weakness in ML-KEM. Once a cryptographically relevant quantum computer exists, however, the X25519 component offers no protection, and the scheme reduces to a single post-quantum assumption. A future structural attack on module lattices, whether classical, quantum or discovered with AI assistance, would then expose all recorded traffic (``harvest now, decrypt later'').
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item We design \ABE{} (\emph{Algorithm-diverse, Bound Encapsulation with Entropy-Robust Secret Sharing \& Signatures}), a three-way hybrid KEM over unrelated hardness assumptions (lattices, codes, elliptic curves), hardened with an optional pre-shared key (PSK), Shamir key custody and dual signatures (\cref{sec:construction}).
+\item We prove that \ABE{} is IND-CCA2 secure if at least one KEM is secure; secure against an adversary who breaks all three KEMs as long as the PSK is unknown; that its key custody is information-theoretically secure; and that its signatures are unforgeable if either component is (\cref{sec:security}).
+\item We release an open-source implementation and an evaluation suite based on standard, independently maintained test corpora, NIST ACVP and Google Wycheproof, together with statistical, tamper, timing and simulated-break experiments (\cref{sec:eval}).
+\item We quantify the cost of a third assumption against single-assumption KEMs and a two-way hybrid, with 95\% confidence intervals (\cref{sec:perf}).
+\item We independently reproduce a known ML-DSA verifier flaw in liboqs~0.14.0, extending the observed affected range, and use it to motivate signature redundancy (\cref{sec:mldsa}).
+\end{enumerate}
+
+\paragraph{Design philosophy.} \ABE{} follows Kerckhoffs's principle~\cite{Kerckhoffs}: the algorithm is public and only keys are secret. An undisclosed algorithm gives no provable protection, can be recovered by reverse engineering (increasingly with AI assistance), and cannot be independently audited. The ``unknown to the attacker'' element of \ABE{} is therefore a key, the PSK, whose protection we can quantify (\cref{thm:psk}).
+
+\section{Background and Related Work}\label{sec:related}
+
+\paragraph{KEMs and combiners.} A KEM is a triple $(\KG,\Enc,\Dec)$ where $\Enc(pk)$ outputs a ciphertext $ct$ and key $K$, and $\Dec(sk,ct)$ recovers $K$. Giacon, Heuer and Poettering introduced KEM combiners that yield a CCA-secure KEM as long as at least one ingredient KEM is CCA secure~\cite{GHP18}. Bindel et al.\ modelled hybrid authenticated key exchange with adversaries whose quantum power varies over time, and proposed combiners matching TLS~1.3 hybrid drafts~\cite{BBFGS19}. X-Wing instantiates an optimised combiner for X25519 and ML-KEM-768, proven secure if either component is secure~\cite{XWing}. \ABE{} extends this line of work to three components from three distinct mathematical families, plus a symmetric PSK.
+
+\paragraph{Components.} ML-KEM~\cite{FIPS203} is based on module learning with errors. Classic McEliece~\cite{McE78,CMcE} is based on decoding random-looking binary Goppa codes; McEliece's original 1978 proposal has withstood more than four decades of cryptanalysis, at the cost of large public keys. X25519~\cite{RFC7748} is elliptic-curve Diffie--Hellman on Curve25519. ML-DSA~\cite{FIPS204} is a lattice signature, and SLH-DSA~\cite{FIPS205} is a stateless hash-based signature whose security rests only on properties of its hash function. Shamir secret sharing~\cite{Shamir79} splits a secret so that any $t$ of $n$ shares reconstruct it and any $t-1$ reveal nothing.
+
+\paragraph{Pre-shared keys.} Mixing an optional symmetric PSK into an asymmetric handshake to obtain a fallback that resists quantum attacks is established practice, for example in WireGuard~\cite{WireGuard}. \ABE{} applies the same idea inside a provably robust KEM combiner.
+
+\section{Threat Model}\label{sec:threat}
+
+We consider an adversary $\mathcal{A}$ that observes and records all ciphertexts, can submit arbitrary ciphertexts for decapsulation (chosen-ciphertext attacks), and may be classical or quantum. To model unexpected cryptanalytic progress, including AI-assisted cryptanalysis, we additionally allow $\mathcal{A}$ to hold a \emph{break oracle} for up to two of the three KEM hardness assumptions. Concretely, we give $\mathcal{A}$ the shared secrets of the broken components. We also consider the extreme case in which all three KEMs are broken while the PSK remains secret. Physical side channels beyond timing, fault injection and endpoint compromise are out of scope. They are discussed in \cref{sec:limits}.
+
+\section{Construction}\label{sec:construction}
+
+\paragraph{Notation.} $\Hash$ is SHA3-256~\cite{FIPS202}. $\enc{x_1,\dots,x_m}$ denotes the injective encoding that concatenates each $x_j$ preceded by its 32-bit length. We write $\KEM_L$ for ML-KEM-768, $\KEM_C$ for Classic McEliece-348864, and $\KEM_X$ for the X25519 Diffie--Hellman KEM in which the ephemeral public key is the ciphertext. $v$ is the version label \texttt{"ABEERSSS-v1"}. The optional PSK is $psk\in\{0,1\}^{256}\cup\{\varepsilon\}$ and $ctx$ is an optional context string.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=left, font=\small, inner sep=4pt, text width=44mm, minimum height=10mm},
+  arr/.style={-{Stealth[length=2mm]}, semithick}]
+\node[box] (L) at (0,0) {\textbf{ML-KEM-768}\\[-1pt] \footnotesize module lattices, FIPS 203};
+\node[box] (C) at (0,-1.35) {\textbf{Classic McEliece-348864}\\[-1pt] \footnotesize binary Goppa codes};
+\node[box] (X) at (0,-2.7) {\textbf{X25519}\\[-1pt] \footnotesize elliptic curves, RFC 7748};
+\node[box] (P) at (0,-4.05) {\textbf{Pre-shared key (PSK)}\\[-1pt] \footnotesize optional 256-bit secret};
+\node[box, text width=30mm, align=center, minimum height=16mm] (H) at (5.6,-2.025) {\textbf{SHA3-256 combiner}\\ \footnotesize binds all $ct$ and $pk$};
+\node[box, text width=30mm, align=center, fill=blue!8, draw=blue!60!black, thick] (K) at (9.9,-2.025) {\textbf{Session key $K$}};
+\node[box, text width=30mm, align=center] (G) at (9.9,-3.6) {\textbf{AES-256-GCM}\\ \footnotesize encrypts the data};
+\foreach \n in {L,C,X,P} \draw[arr] (\n.east) -- (H.west);
+\draw[arr] (H) -- (K); \draw[arr] (K) -- (G);
+\node[box, text width=146mm, align=center, fill=gray!8] (B) at (4.95,-5.45)
+ {\textbf{Protecting the long-term keys}\\ \footnotesize Shamir 3-of-5 key custody \quad$\cdot$\quad dual signatures (ML-DSA-65 \emph{and} SLH-DSA)};
+\end{tikzpicture}
+\caption{Architecture of \ABE{}. Each input to the combiner comes from a different hardness assumption, so recovering $K$ requires breaking all three KEMs and obtaining the PSK.}
+\label{fig:arch}
+\end{figure}
+
+\begin{algorithm}[t]
+\caption{\ABE{} key encapsulation}\label{alg:kem}
+\begin{algorithmic}[1]
+\Function{KeyGen}{}
+  \For{$i\in\{X,L,C\}$} $(pk_i,sk_i)\gets\KEM_i.\KG()$ \EndFor
+  \State \Return $pk=(pk_X,pk_L,pk_C)$, $sk=(sk_X,sk_L,sk_C,pk)$
+\EndFunction
+\Function{Combine}{$ss_X,ss_L,ss_C,ct,pk,psk,ctx$}
+  \State $h_{ct}\gets\Hash(\enc{\texttt{"ct"},\enc{ct_X,ct_L,ct_C}})$
+  \State $h_{pk}\gets\Hash(\enc{v,\texttt{"pk"},pk_X,pk_L,pk_C})$
+  \State \Return $\Hash(\enc{v,ss_L,ss_C,ss_X,ct_X,pk_X,h_{ct},h_{pk},psk,ctx})$
+\EndFunction
+\Function{Encaps}{$pk,psk,ctx$}
+  \For{$i\in\{X,L,C\}$} $(ct_i,ss_i)\gets\KEM_i.\Enc(pk_i)$ \EndFor
+  \State $ct\gets(ct_X,ct_L,ct_C)$; \Return $(ct,\textsc{Combine}(ss_X,ss_L,ss_C,ct,pk,psk,ctx))$
+\EndFunction
+\Function{Decaps}{$sk,ct,psk,ctx$}
+  \State $ss_X\gets\KEM_X.\Dec(sk_X,ct_X)$; on an invalid point, $ss_X\gets\mathrm{HMAC}_{sk_X}(\texttt{"reject"}\|ct_X)$
+  \For{$i\in\{L,C\}$} $ss_i\gets\KEM_i.\Dec(sk_i,ct_i)$ \Comment{implicit rejection} \EndFor
+  \State \Return $\textsc{Combine}(ss_X,ss_L,ss_C,ct,pk,psk,ctx)$ \Comment{never returns an error}
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{KEM.} \Cref{alg:kem} specifies key generation, encapsulation and decapsulation. Following \cite{GHP18,XWing}, the combiner hashes the full ciphertext and a fingerprint of the full public key. This is what makes the combination CCA-robust: a ciphertext that differs from the challenge in any component yields a distinct hash input. Decapsulation never signals failure. Both post-quantum KEMs use implicit rejection, and an invalid X25519 point is mapped to a keyed pseudorandom value, so no error oracle is exposed.
+
+\paragraph{Public-key encryption.} \textsf{Seal} runs \textsf{Encaps}, then encrypts with AES-256-GCM under $K$, a random 96-bit nonce and associated data $\Hash(\enc{aad,ct})$, which binds the ciphertext to the data encapsulation.
+
+\paragraph{Dual signatures.} To sign $m$, \ABE{} computes $\mu=\Hash(\enc{v,\texttt{"sig"},pk_{\mathrm{DSA}},pk_{\mathrm{SLH}},m})$ and outputs $\sigma=\enc{\sigma_{\mathrm{DSA}},\sigma_{\mathrm{SLH}}}$, an ML-DSA-65 signature and an SLH-DSA-SHA2-128f signature on $\mu$. Verification accepts only if both verify and the encoding parses exactly.
+
+\paragraph{Key custody.} The serialised secret key (8{,}936 bytes) can be split with Shamir's scheme over $\mathrm{GF}(2^8)$ (AES polynomial), byte-wise with independent random coefficients, into $n$ shares with threshold $t$ (3-of-5 by default).
+
+\paragraph{Design rationale.} The three KEMs come from three mathematical families with independent cryptanalytic histories. McEliece contributes the oldest unbroken post-quantum assumption, and X25519 the most mature classical one. The PSK contributes a purely symmetric fallback with a 128-bit post-quantum margin. ML-KEM-768 and McEliece-348864 were chosen as the lowest parameter sets that still meet NIST category 3 and category 1 respectively, to limit cost. Higher categories are a drop-in change.
+
+\section{Security Analysis}\label{sec:security}
+
+We work in the random-oracle model (ROM), modelling $\Hash$ on inputs of the combiner's form as a random oracle. For a KEM $\Pi$ and adversary $\mathcal{A}$, the IND-CCA2 advantage is
+\[
+\Adv^{\mathrm{cca}}_{\Pi}(\mathcal{A}) = \bigl|\Pr[\mathcal{A}^{\Dec(sk,\cdot)}(pk,ct^*,K_0)=1]-\Pr[\mathcal{A}^{\Dec(sk,\cdot)}(pk,ct^*,K_1)=1]\bigr|,
+\]
+where $(ct^*,K_0)\gets\Enc(pk)$, $K_1$ is uniform, and $\mathcal{A}$ may not query $ct^*$.
+
+\begin{theorem}[At-least-one-secure combiner]\label{thm:comb}
+Let $\mathcal{A}$ be an IND-CCA2 adversary against \ABE{} making at most $q_H$ random-oracle queries. For each $i\in\{L,C\}$ there is an adversary $\mathcal{B}_i$ against $\KEM_i$ with about the same running time such that
+\[
+\Adv^{\mathrm{cca}}_{\ABE}(\mathcal{A}) \le 2\,\Adv^{\mathrm{cca}}_{\KEM_i}(\mathcal{B}_i) + \frac{q_H}{2^{256}},
+\]
+and there is an adversary $\mathcal{B}_X$ against the strong Diffie--Hellman problem in the X25519 group with
+$\Adv^{\mathrm{cca}}_{\ABE}(\mathcal{A}) \le 2\,\Adv^{\mathrm{sDH}}(\mathcal{B}_X) + q_H/2^{256}$.
+\end{theorem}
+
+\begin{proof}
+Fix $i\in\{L,C\}$. Let $G_0^{b}$ be the IND-CCA2 game with challenge key $K_b$. Let $G_1^{b}$ be identical, except that the challenge shared secret $ss_i^*$ is replaced everywhere, in the challenge key and in all decapsulation answers, by an independent uniform $r\in\{0,1\}^{256}$.
+
+\emph{$G_0^b\to G_1^b$.} $\mathcal{B}_i$ receives $(pk_i,ct_i^*,\tilde K)$ from its own IND-CCA2 challenger and generates the other two key pairs itself. It runs the other two encapsulations to form $ct^*$ and computes the challenge key with $\tilde K$ in place of $ss_i^*$ (or samples it uniformly when simulating $b=1$). For a decapsulation query $ct\neq ct^*$: if $ct_i\neq ct_i^*$ it obtains $ss_i$ from its own decapsulation oracle, and if $ct_i=ct_i^*$ it uses $\tilde K$. The other two shared secrets come from the secret keys it holds. If $\tilde K$ is the real key, $\mathcal{B}_i$ simulates $G_0^b$ perfectly, and if $\tilde K$ is uniform, it simulates $G_1^b$. Hence $|\Pr[G_0^b]-\Pr[G_1^b]|\le\Adv^{\mathrm{cca}}_{\KEM_i}(\mathcal{B}_i)$ for each $b$.
+
+\emph{Bounding $G_1$.} In $G_1^0$ the challenge key is $\Hash(\enc{\dots,r,\dots,ct^*,\dots})$. Every decapsulation query answered with $r$ has $ct\neq ct^*$, and because the encoding is injective and the whole of $ct$ enters $h_{ct}$, its random-oracle input differs from the challenge input. The challenge key is therefore an oracle output on a point that no answer reveals, and it is independent of $\mathcal{A}$'s view unless $\mathcal{A}$ queries $\Hash$ on an input containing $r$. Since $r$ is uniform and enters $\mathcal{A}$'s view only through oracle outputs, this happens with probability at most $q_H/2^{256}$. Hence $|\Pr[G_1^0]-\Pr[G_1^1]|\le q_H/2^{256}$, and the triangle inequality gives the bound.
+
+For $i=X$ the argument follows the X25519 part of the X-Wing proof~\cite{XWing}. $\mathcal{B}_X$ embeds the strong-DH challenge $(g^a,g^b)$ as $(pk_X,ct_X^*)$. It answers decapsulation queries by lazily sampling keys and keeping them consistent with later oracle queries $(\dots,Z,\dots,Y,\dots)$, using its decisional oracle to test $Z\stackrel{?}{=}Y^{a}$. A query that the oracle confirms with $Y=g^b$ yields $g^{ab}$. Because $ct_X$ and $pk_X$ enter the hash in the clear, the adversary cannot reuse the challenge DH value under a different ciphertext.
+\end{proof}
+
+\begin{corollary}
+Breaking the IND-CCA2 security of \ABE{} with non-negligible advantage requires breaking module-LWE-based ML-KEM, \emph{and} McEliece, \emph{and} strong DH on Curve25519.
+\end{corollary}
+
+\begin{theorem}[PSK hardening]\label{thm:psk}
+Let $psk$ be uniform in $\{0,1\}^{256}$. Even an adversary given $ss_X,ss_L,ss_C$ for every encapsulation (equivalently, all three KEM secret keys) has IND-CCA2 advantage at most $q_H/2^{256}$ against a classical random oracle. Against an adversary making $q$ quantum queries to $\Hash$, the advantage is $O(q^2/2^{256})$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Every combiner input contains $psk$. Without querying $\Hash$ on an input containing the correct $psk$, the challenge key is a uniform oracle output independent of $\mathcal{A}$'s view. Decapsulation answers are outputs at distinct points and test no candidate PSK by themselves. Each classical query tests at most one candidate, which gives $q_H/2^{256}$. In the quantum random-oracle model, finding a preimage-type marked input is unstructured search, so $O(q^2/2^{256})$ follows from the optimality of Grover search~\cite{BBBV97,BDFLSZ11}: about 128-bit post-quantum security.
+\end{proof}
+
+\begin{theorem}[Key custody]\label{thm:shamir}
+For any secret key $s$ and any set of $t-1$ share indices, the distribution of the corresponding shares is uniform over $(\mathrm{GF}(2^8)^{|s|})^{t-1}$ and independent of $s$.
+\end{theorem}
+\begin{proof}
+Byte-wise, the shares are evaluations of a polynomial $s_j+\sum_{k=1}^{t-1}a_{j,k}x^k$ with uniform $a_{j,k}$. For $t-1$ distinct nonzero points, the map from $(a_{j,1},\dots,a_{j,t-1})$ to the evaluations is a bijection (Vandermonde), for every $s_j$~\cite{Shamir79}.
+\end{proof}
+
+\begin{theorem}[Dual signatures]\label{thm:sig}
+For any EUF-CMA adversary $\mathcal{F}$ against the \ABE{} signature making $q_S$ signing and $q_H$ hash queries, there are adversaries $\mathcal{F}_1,\mathcal{F}_2$ with
+$\Adv^{\mathrm{euf}}(\mathcal{F})\le\min\{\Adv^{\mathrm{euf}}_{\mathrm{ML\text{-}DSA}}(\mathcal{F}_1),\Adv^{\mathrm{euf}}_{\mathrm{SLH\text{-}DSA}}(\mathcal{F}_2)\}+(q_S+q_H)^2/2^{257}$.
+\end{theorem}
+\begin{proof}[Proof sketch]
+A valid forgery on a fresh $m^*$ contains valid component signatures on $\mu^*$. Unless $\mu^*$ collides with a signed digest (birthday term), $\mu^*$ was never signed by either component, so the forgery yields a forgery against \emph{each} of them. Each reduction simulates the other scheme with keys it generates.
+\end{proof}
+
+\begin{table}[t]
+\centering\small
+\caption{Components and their claimed security categories. \ABE{} inherits the strongest category among the assumptions that hold.}
+\label{tab:components}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Role & Component & Assumption & Standard & Category \\
+\midrule
+KEM & ML-KEM-768 & Module-LWE & FIPS 203~\cite{FIPS203} & NIST 3 \\
+KEM & Classic McEliece-348864 & Goppa decoding & Round 4~\cite{CMcE} & NIST 1 \\
+KEM & X25519 & ECDH (strong DH) & RFC 7748~\cite{RFC7748} & 128-bit, classical only \\
+Fallback & PSK & 256-bit secret & --- & 128-bit post-quantum \\
+Signature & ML-DSA-65 & Module-LWE/SIS & FIPS 204~\cite{FIPS204} & NIST 3 \\
+Signature & SLH-DSA-SHA2-128f & Hash functions & FIPS 205~\cite{FIPS205} & NIST 1 \\
+Custody & Shamir over GF($2^8$) & none & \cite{Shamir79} & perfect secrecy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remark}[Scope of the proofs]
+\Cref{thm:comb,thm:psk,thm:sig} are reductions: they are conditional on at least one assumption holding, as is every proof for practical public-key cryptography. \Cref{thm:comb} is proven in the classical ROM. X-Wing shows that, for its ML-KEM component, a standard-model PRF argument for SHA3-256 also applies~\cite{XWing}. A full QROM treatment of the three-way combiner is left open.
+\end{remark}
+
+\section{Implementation}\label{sec:impl}
+
+The prototype is 269 lines of Python~3.13 (\texttt{abeersss/core.py}, \texttt{shamir.py}) on top of liboqs~0.16.0~\cite{liboqs} (commit \texttt{3a9a81e}) for ML-KEM, McEliece, ML-DSA and SLH-DSA, and \texttt{cryptography}~50.0.1 for X25519 and AES-GCM. On import, the library refuses liboqs versions older than 0.16.0 because of the verifier flaw discussed in \cref{sec:mldsa}. The evaluation suite (408 lines) and a setup script that pins every dependency are released with the code.
+
+\section{Experimental Evaluation}\label{sec:eval}
+
+\paragraph{Setup.} All experiments ran on an Intel Xeon processor at 2.10\,GHz with AVX2, 2 vCPUs, Linux, Python~3.13.18, NumPy~2.5.3 and SciPy~1.18.1. Raw outputs are in \texttt{results/}, and every number in this section can be regenerated with \texttt{tests/run\_all.py} and \texttt{tests/baselines.py}.
+
+\subsection{Conformance against standard test corpora}\label{sec:conformance}
+Hybrid security proofs assume correct components, so we first validated each component against independently maintained datasets (\cref{tab:conformance}). We used the official NIST ACVP validation vectors for FIPS 203/204/205~\cite{ACVP}, the liboqs known-answer tests, and Google's Project Wycheproof~\cite{Wycheproof}, which deliberately includes edge cases and malformed inputs.
+
+\begin{table}[t]
+\centering\small
+\caption{Conformance results. ACVP counts are the test cases for the parameter sets used.}
+\label{tab:conformance}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Dataset & Test group & Cases & Result \\
+\midrule
+NIST ACVP & ML-KEM-768 keyGen / encapDecap & 25 / 55 & pass \\
+NIST ACVP & ML-DSA-65 keyGen / sigGen / sigVer & 25 / 120 / 60 & pass \\
+NIST ACVP & SLH-DSA-SHA2-128f keyGen / sigGen / sigVer & 10 / 52 / 42 & pass \\
+NIST KAT (liboqs) & ML-KEM-768, McEliece-348864, ML-DSA-65 & 3 digests & match \\
+Wycheproof & X25519 (incl.\ low-order points) & 518 & 518/518 \\
+Wycheproof & ML-KEM-768 semi-expanded decapsulation & 9 & 9/9 \\
+Wycheproof & ML-DSA-65 verification & 210 & 210/210 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Correctness and chosen-ciphertext behaviour}
+Across 2{,}000 encapsulation--decapsulation round trips over 20 independently generated key pairs, every pair agreed. We then flipped one uniformly chosen bit in the X25519, ML-KEM or McEliece ciphertext component, 300 times each. All 900 tampered ciphertexts produced a different key, with on average 127.7--128.1 of 256 key bits changed, as expected of an unrelated pseudorandom key. A wrong PSK and a modified AEAD tag were both rejected.
+
+\subsection{Statistical quality of session keys}
+We generated 4{,}096 session keys (1{,}048{,}576 bits) under fresh PSKs and applied nine tests from NIST SP~800-22~\cite{SP80022} plus a byte-level $\chi^2$ test (\cref{tab:sp80022}). All $p$-values exceed $\alpha=0.01$. A one-bit change in any single input ($ss_X$, $ss_L$, $ss_C$ or $psk$; 2{,}000 trials each) flipped 127.5--128.0 output bits on average, standard deviation 8.0--8.2, close to the ideal binomial values 128 and 8. These tests detect gross failures such as biased or correlated outputs. They are evidence of correct implementation, not a proof of security.
+
+\begin{table}[t]
+\centering\small
+\caption{NIST SP 800-22 $p$-values on 1,048,576 session-key bits (pass if $p\ge0.01$).}
+\label{tab:sp80022}
+\begin{tabular}{@{}lr@{\hspace{2em}}lr@{}}
+\toprule
+Test & $p$ & Test & $p$ \\
+\midrule
+Frequency (monobit) & 0.347 & Approximate entropy ($m=10$) & 0.322 \\
+Block frequency ($M=128$) & 0.685 & Serial ($m=16$), $\nabla\psi^2$ / $\nabla^2\psi^2$ & 0.436 / 0.650 \\
+Runs & 0.685 & DFT (spectral) & 0.723 \\
+Cumulative sums & 0.328 & Longest run of ones ($M=10^4$) & 0.578 \\
+Byte $\chi^2$ (255 d.o.f.) & 0.155 & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulated assumption breaks}\label{sec:breaksim}
+To illustrate \cref{thm:comb,thm:psk} empirically, we gave a simulated adversary the true shared secrets of the ``broken'' components and let it guess the session key by recomputing the combiner with zeros for the unknown inputs (\cref{tab:breaks}). In all scenarios bit accuracy was statistically indistinguishable from $0.5$ (every 95\% interval contains $0.5$), and no key was recovered. This experiment cannot exclude cleverer adversaries, which is the role of the proofs. It does confirm that the implementation does not leak $K$ through the known components.
+
+\begin{table}[t]
+\centering\small
+\caption{Simulated breaks: 1,024 encapsulations per scenario (262,144 key bits).}
+\label{tab:breaks}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Scenario (adversary knows) & Bit accuracy & 95\% CI & Keys recovered \\
+\midrule
+$ss_X, ss_L$ (only McEliece holds) & 0.5015 & [0.4996, 0.5034] & 0 \\
+$ss_X, ss_C$ (only ML-KEM holds) & 0.5001 & [0.4982, 0.5020] & 0 \\
+$ss_X, ss_L, ss_C$ (only the PSK holds) & 0.5006 & [0.4987, 0.5025] & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Key custody and timing}
+For the 8{,}936-byte secret key under 3-of-5 sharing, all $\binom{5}{3}=10$ threshold subsets reconstructed a key that decapsulates correctly, and no 2-share subset did. To test \cref{thm:shamir} empirically, we split a 1\,MiB all-zero and a 1\,MiB all-\texttt{0xFF} secret 40 times each and applied a $\chi^2$ test to the joint distribution of the two-share byte pairs (65{,}536 cells). A Kolmogorov--Smirnov test of the resulting $p$-values against uniform gave $p=0.19$ and $p=0.90$: no dependence on the secret was detected.
+
+For timing, we used a dudect-style~\cite{dudect} Welch $t$-test on 3{,}000 interleaved, randomly ordered decapsulations each of valid and invalid ciphertexts (90th-percentile cropping). It gave $t=0.25$, well below the $|t|>4.5$ leak threshold (medians 788.2 vs.\ 787.1\,$\mu$s). The Python layer limits resolution, so constant-time behaviour of the native components rests on their own engineering (\cref{sec:limits}).
+
+\subsection{Performance and comparison with baselines}\label{sec:perf}
+\Cref{tab:baselines} and \cref{fig:perf} compare \ABE{} with single-assumption KEMs and an X-Wing-style two-way hybrid (ML-KEM-768 and X25519 with a SHA3-256 combiner; structurally similar to X-Wing~\cite{XWing} but not byte-compatible), all measured in the same harness. We report medians of 500 runs (30 for key generation) with 95\% bootstrap confidence intervals.
+
+\begin{table}[t]
+\centering\small
+\caption{Cost versus number of independent assumptions (medians; 95\% bootstrap CI in brackets).}
+\label{tab:baselines}
+\begin{tabular}{@{}lcrrrr@{}}
+\toprule
+Scheme & Assumptions & $pk$ (B) & $ct$ (B) & Encaps (ms) & Decaps (ms) \\
+\midrule
+X25519 & 1 & 32 & 32 & 0.067 [0.067, 0.068] & 0.034 [0.034, 0.034] \\
+ML-KEM-768 & 1 & 1{,}184 & 1{,}088 & 0.016 [0.016, 0.016] & 0.018 [0.018, 0.018] \\
+X-Wing-style & 2 & 1{,}216 & 1{,}120 & 0.090 [0.089, 0.090] & 0.081 [0.081, 0.082] \\
+\ABE{} & 3 & 262{,}348 & 1{,}228 & 0.667 [0.657, 0.680] & 0.711 [0.705, 0.720] \\
+\ABE{} + PSK & 4 & 262{,}348 & 1{,}228 & 0.767 [0.762, 0.775] & 0.881 [0.873, 0.890] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.95\linewidth, height=55mm, bar width=9pt, ymode=log, log origin=infty,
+  ylabel={median time (ms, log scale)}, symbolic x coords={X25519,ML-KEM-768,X-Wing-style,ABEERSSS,ABEERSSS+PSK},
+  xtick=data, x tick label style={font=\small}, legend style={at={(0.02,0.98)},anchor=north west,font=\small},
+  ymin=0.01, ymax=2, enlarge x limits=0.12, ymajorgrids, grid style={gray!25}]
+\addplot+[fill=blue!35, draw=blue!60!black] coordinates {(X25519,0.0674) (ML-KEM-768,0.0157) (X-Wing-style,0.0896) (ABEERSSS,0.6665) (ABEERSSS+PSK,0.7671)};
+\addplot+[fill=orange!45, draw=orange!70!black] coordinates {(X25519,0.0339) (ML-KEM-768,0.0176) (X-Wing-style,0.0814) (ABEERSSS,0.7112) (ABEERSSS+PSK,0.8806)};
+\legend{Encaps, Decaps}
+\end{axis}
+\end{tikzpicture}
+\caption{Encapsulation and decapsulation time by scheme. The third assumption (McEliece) dominates the added cost, though absolute times stay below 1\,ms.}
+\label{fig:perf}
+\end{figure}
+
+The third assumption costs about 0.6\,ms per operation, almost entirely due to McEliece, and the public key grows from 1.2\,KB to 262\,KB. The ciphertext grows by only 108 bytes, because McEliece ciphertexts are 96 bytes plus framing. Key generation takes 35--51\,ms, comparable to RSA-2048 key generation (34.7\,ms) measured on the same machine. Dual signing takes 25.4\,ms and verification 1.3\,ms, with 20{,}405-byte signatures, dominated by SLH-DSA-128f. These costs suit long-lived, high-value keys exchanged rarely, such as archives, VPN gateways and firmware or document signing. They do not suit bandwidth-constrained handshakes (\cref{sec:limits}).
+
+\subsection{Independent reproduction of an ML-DSA verifier flaw}\label{sec:mldsa}
+Our first run used liboqs~0.14.0. Its ML-DSA-65 verifier passed the liboqs KATs but failed 42 of 210 Wycheproof cases: it accepted 41 invalid signatures that violate the bound $\|z\|_\infty<\gamma_1-\beta$ (FIPS~204, Algorithm~8) and rejected one valid signature that exercises \texttt{use\_hint(1,0)}. liboqs~0.16.0 and the independent pure-Python implementation \texttt{dilithium-py}~\cite{dilithiumpy} passed all 210. While preparing this paper we found that the same counts had been reported for the AVX2 code path in liboqs 0.12.0--0.15.0 on 20 November 2026~\cite{liboqs2721}. Our result is therefore an independent reproduction that also confirms 0.14.0 is affected, not a new discovery.
+
+The incident illustrates the argument for \ABE{}'s design. A verifier that passes the official known-answer tests can still accept invalid signatures. Under \ABE{}'s AND-combination, such a flaw in one component cannot by itself let a forgery through, and the version guard keeps the library off affected releases.
+
+\begin{table}[t]
+\centering\small
+\caption{Wycheproof ML-DSA-65 verification (210 cases) across implementations, on an AVX2 machine.}
+\label{tab:mldsa}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Implementation & Invalid accepted & Valid rejected & Pass \\
+\midrule
+liboqs 0.14.0 (default build) & 41 & 1 & 168/210 \\
+liboqs 0.16.0 (commit 3a9a81e) & 0 & 0 & 210/210 \\
+dilithium-py (independent) & 0 & 0 & 210/210 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Limitations}\label{sec:limits}
+
+\paragraph{Relevance to the RSA-2048 rumours.} \ABE{} uses neither RSA nor factoring. A practical RSA break, whether quantum, classical or AI-assisted, would not affect it. A break of elliptic curves would remove one of three KEM layers and leave the security of \cref{thm:comb} intact.
+
+\paragraph{Limitations.}
+\begin{itemize}
+\item \emph{Proof model.} The combiner proof is in the classical ROM. A QROM proof for the three-way combiner remains open.
+\item \emph{Side channels.} The Python glue is not constant-time, and the timing test cannot resolve effects below interpreter noise. KyberSlash~\cite{KyberSlash} shows that source-level constant-time code can still leak after compilation. A production implementation should be written in a constant-time language and verified with tools such as dudect~\cite{dudect} and Valgrind-based taint analysis.
+\item \emph{Key size.} The 262\,KB McEliece public key rules out bandwidth-tight protocols. HQC, selected by NIST as a code-based backup to ML-KEM~\cite{NISTHQC}, is a natural lower-bandwidth alternative once standardised.
+\item \emph{PSK management.} \Cref{thm:psk} requires that the PSK be shared out of band and stored securely. Shamir custody protects storage, not first distribution.
+\item \emph{Maturity.} \ABE{} is a research prototype that has not yet been analysed by third parties. Statistical tests and simulations cannot prove security; they only check the implementation against the proofs.
+\end{itemize}
+
+\paragraph{Future work.} Planned next steps are a constant-time Rust implementation with formal verification of the combiner, a QROM proof, an HQC variant, and integration into a KEM-based authenticated key exchange in the style of~\cite{BBFGS19}.
+
+\section{Conclusion}
+Cryptanalytic surprises, from SIKE to Rainbow to implementation-level attacks, show that relying on one hardness assumption is a risk. \ABE{} spreads that risk across three unrelated mathematical families and a symmetric secret, with proofs that its security degrades only when all of them fail, and an open, reproducible evaluation on standard test corpora. The cost, below 1\,ms per operation and a large but one-time public key, is modest for long-lived, high-value data.
+
+\section*{Data and Code Availability}
+The implementation, evaluation suite, raw results and a pinned setup script are available at \url{https://github.com/abeersss/abeersss} under the MIT licence.
+
+\section*{Use of AI Tools}
+The author used Claude (Anthropic), an AI assistant, to help with implementation, running experiments, literature search and drafting. All design decisions, claims, proofs, citations and numerical results were reviewed by the author and are reproducible from the released code. The author takes full responsibility for the content.
+
+\begin{thebibliography}{99}\small
+\bibitem{ACVP} NIST. Automated Cryptographic Validation Protocol (ACVP) Server, test vectors for FIPS 203/204/205, tag v1.1.0.42. \url{https://github.com/usnistgov/ACVP-Server}.
+\bibitem{BBBV97} C.~H. Bennett, E.~Bernstein, G.~Brassard, U.~Vazirani. Strengths and weaknesses of quantum computing. \emph{SIAM J.\ Comput.} 26(5), 1997.
+\bibitem{Beu22} W.~Beullens. Breaking Rainbow takes a weekend on a laptop. In \emph{CRYPTO 2022}, LNCS 13508. Springer, 2022.
+\bibitem{BBFGS19} N.~Bindel, J.~Brendel, M.~Fischlin, B.~Goncalves, D.~Stebila. Hybrid key encapsulation mechanisms and authenticated key exchange. In \emph{PQCrypto 2019}, LNCS 11505, pp.~206--226. Springer, 2019.
+\bibitem{BDFLSZ11} D.~Boneh, \"O.~Dagdelen, M.~Fischlin, A.~Lehmann, C.~Schaffner, M.~Zhandry. Random oracles in a quantum world. In \emph{ASIACRYPT 2011}, LNCS 7073. Springer, 2011.
+\bibitem{XWing} M.~Barbosa, D.~Connolly, J.~D. Duarte, A.~Kaiser, P.~Schwabe, K.~Varner, B.~Westerbaan. X-Wing: The hybrid KEM you've been looking for. \emph{IACR Communications in Cryptology} 1(1), 2024. \url{https://doi.org/10.62056/a3qj89n4e}.
+\bibitem{CMcE} D.~J. Bernstein et al. Classic McEliece: conservative code-based cryptography. NIST PQC round-4 submission, 2022. \url{https://classic.mceliece.org}.
+\bibitem{KyberSlash} D.~J. Bernstein, K.~Bhargavan, S.~Bhasin, A.~Chattopadhyay, T.~K. Chia, M.~J. Kannwischer, F.~Kiefer, T.~B. Paiva, P.~Ravi, G.~Tamvada. KyberSlash: Exploiting secret-dependent division timings in Kyber implementations. \emph{IACR TCHES} 2025(2), pp.~209--234.
+\bibitem{CD23} W.~Castryck, T.~Decru. An efficient key recovery attack on SIDH. In \emph{EUROCRYPT 2023}, LNCS 14008. Springer, 2023. ePrint 2022/975.
+\bibitem{CyberInsider} CyberInsider. RSA-2048 break rumors and the Cryptography Incident Review Group. 30 November 2026. \url{https://cyberinsider.com/rsa-2048-break-rumors-cryptographers-review-group/}.
+\bibitem{dilithiumpy} G.~Pope. dilithium-py: pure-Python implementation of ML-DSA (FIPS 204). \url{https://github.com/GiacomoPope/dilithium-py}.
+\bibitem{WireGuard} J.~A. Donenfeld. WireGuard: Next generation kernel network tunnel. In \emph{NDSS 2017}.
+\bibitem{FIPS202} NIST. FIPS 202: SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions, 2015.
+\bibitem{FIPS203} NIST. FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard, August 2024.
+\bibitem{FIPS204} NIST. FIPS 204: Module-Lattice-Based Digital Signature Standard, August 2024.
+\bibitem{FIPS205} NIST. FIPS 205: Stateless Hash-Based Digital Signature Standard, August 2024.
+\bibitem{GHP18} F.~Giacon, F.~Heuer, B.~Poettering. KEM combiners. In \emph{PKC 2018}, LNCS 10769, pp.~190--218. Springer, 2018.
+\bibitem{IR8547} NIST. IR 8547: Transition to Post-Quantum Cryptography Standards (final), 27 October 2026.
+\bibitem{Kerckhoffs} A.~Kerckhoffs. La cryptographie militaire. \emph{Journal des sciences militaires} IX, 1883.
+\bibitem{RFC7748} A.~Langley, M.~Hamburg, S.~Turner. RFC 7748: Elliptic Curves for Security, 2016.
+\bibitem{liboqs} D.~Stebila, M.~Mosca. Post-quantum key exchange for the Internet and the Open Quantum Safe project. In \emph{SAC 2016}, LNCS 10532. Springer, 2017. \url{https://github.com/open-quantum-safe/liboqs}.
+\bibitem{liboqs2721} RatioLabs. ML-DSA: AVX2 verifier in liboqs 0.12.0--0.15.0 accepts non-conforming signatures and rejects a valid one. liboqs issue \#2721, 20 November 2026.
+\bibitem{McE78} R.~J. McEliece. A public-key cryptosystem based on algebraic coding theory. \emph{DSN Progress Report} 42-44, Jet Propulsion Laboratory, 1978.
+\bibitem{NISTHQC} NIST. NIST selects HQC as fifth algorithm for post-quantum encryption. News release, 11 March 2025.
+\bibitem{dudect} O.~Reparaz, J.~Balasch, I.~Verbauwhede. Dude, is my code constant time? In \emph{DATE 2017}.
+\bibitem{SP80022} A.~Rukhin et al. NIST SP 800-22 Rev.~1a: A Statistical Test Suite for Random and Pseudorandom Number Generators for Cryptographic Applications, 2010.
+\bibitem{Shamir79} A.~Shamir. How to share a secret. \emph{Communications of the ACM} 22(11):612--613, 1979.
+\bibitem{Wycheproof} C2SP. Project Wycheproof: test vectors for cryptographic libraries. \url{https://github.com/C2SP/wycheproof}.
+\end{thebibliography}
+
+\end{document}

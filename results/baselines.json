@@ -1,0 +1,156 @@
+{
+  "X25519 (classical only)": {
+    "independent_assumptions": 1,
+    "assumptions": "ECDH",
+    "public_key_bytes": 32,
+    "ciphertext_bytes": 32,
+    "keygen": {
+      "median_ms": 0.0358,
+      "ci95_ms": [
+        0.0332,
+        0.0411
+      ]
+    },
+    "encaps": {
+      "median_ms": 0.0674,
+      "ci95_ms": [
+        0.0672,
+        0.0675
+      ]
+    },
+    "decaps": {
+      "median_ms": 0.0339,
+      "ci95_ms": [
+        0.0338,
+        0.0339
+      ]
+    }
+  },
+  "ML-KEM-768 (PQ only)": {
+    "independent_assumptions": 1,
+    "assumptions": "Module-LWE",
+    "public_key_bytes": 1184,
+    "ciphertext_bytes": 1088,
+    "keygen": {
+      "median_ms": 0.0148,
+      "ci95_ms": [
+        0.0145,
+        0.0153
+      ]
+    },
+    "encaps": {
+      "median_ms": 0.0157,
+      "ci95_ms": [
+        0.0157,
+        0.0158
+      ]
+    },
+    "decaps": {
+      "median_ms": 0.0176,
+      "ci95_ms": [
+        0.0175,
+        0.0176
+      ]
+    }
+  },
+  "X-Wing-style hybrid": {
+    "independent_assumptions": 2,
+    "assumptions": "ECDH + Module-LWE",
+    "public_key_bytes": 1216,
+    "ciphertext_bytes": 1120,
+    "keygen": {
+      "median_ms": 0.0462,
+      "ci95_ms": [
+        0.0454,
+        0.0469
+      ]
+    },
+    "encaps": {
+      "median_ms": 0.0896,
+      "ci95_ms": [
+        0.0892,
+        0.09
+      ]
+    },
+    "decaps": {
+      "median_ms": 0.0814,
+      "ci95_ms": [
+        0.0807,
+        0.082
+      ]
+    }
+  },
+  "ABEERSSS": {
+    "independent_assumptions": 3,
+    "assumptions": "ECDH + Module-LWE + Goppa decoding",
+    "public_key_bytes": 262348,
+    "ciphertext_bytes": 1228,
+    "keygen": {
+      "median_ms": 51.0289,
+      "ci95_ms": [
+        42.1715,
+        56.2982
+      ]
+    },
+    "encaps": {
+      "median_ms": 0.6665,
+      "ci95_ms": [
+        0.6573,
+        0.68
+      ]
+    },
+    "decaps": {
+      "median_ms": 0.7112,
+      "ci95_ms": [
+        0.705,
+        0.7197
+      ]
+    }
+  },
+  "ABEERSSS + PSK": {
+    "independent_assumptions": 4,
+    "assumptions": "above + 256-bit PSK",
+    "public_key_bytes": 262348,
+    "ciphertext_bytes": 1228,
+    "keygen": {
+      "median_ms": 35.1412,
+      "ci95_ms": [
+        31.4401,
+        41.9853
+      ]
+    },
+    "encaps": {
+      "median_ms": 0.7671,
+      "ci95_ms": [
+        0.7619,
+        0.7749
+      ]
+    },
+    "decaps": {
+      "median_ms": 0.8806,
+      "ci95_ms": [
+        0.8731,
+        0.8896
+      ]
+    }
+  },
+  "_break_simulation_ci95": {
+    "lattice+ECC broken (only McEliece holds)": [
+      0.4996,
+      0.5034
+    ],
+    "code+ECC broken (only ML-KEM holds)": [
+      0.4982,
+      0.502
+    ],
+    "all three PKE broken, PSK unknown": [
+      0.4987,
+      0.5025
+    ]
+  },
+  "_environment": {
+    "liboqs": "0.16.0",
+    "cpu": "Intel Xeon @ 2.10GHz (AVX2)",
+    "python": "3.13.18"
+  }
+}

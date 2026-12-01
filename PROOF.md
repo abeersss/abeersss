@@ -56,7 +56,7 @@ Adv^{EUF-CMA}_{ABEERSSS-Sig} ≤ min( Adv_{ML-DSA}, Adv_{SLH-DSA} )
 ```
 
 SLH-DSA relies **only** on hash-function security. It's the most conservative assumption in cryptography.
-Our evaluation found that liboqs 0.14.0's ML-DSA-65 accepted 41 malformed Wycheproof signatures. With dual signatures,
+Our evaluation reproduced liboqs issue #2721: the 0.14.0 AVX2 ML-DSA-65 verifier accepted 41 malformed Wycheproof signatures. With dual signatures,
 a verifier bug like that in one component **can't** by itself produce an accepted forgery.
 
 ## What these proofs do NOT claim

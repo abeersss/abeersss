@@ -42,8 +42,8 @@ SIG_HASH = "SLH_DSA_PURE_SHA2_128F"  # FIPS 205 SLH-DSA-SHA2-128f
 X25519_LEN = 32
 MIN_LIBOQS = (0, 16, 0)
 
-# Safety guard: liboqs 0.14.0 ML-DSA-65 accepted 41 malformed signatures from
-# Google Wycheproof (z-norm bound violations) in our evaluation; 0.16.0 passes all 210.
+# Safety guard: liboqs 0.12.0-0.15.0 AVX2 ML-DSA verifiers skip the FIPS 204 z-norm check
+# (liboqs issue #2721); we reproduced 41 accepted invalid Wycheproof signatures on 0.14.0.
 _v = tuple(int(x) for x in oqs.oqs_version().split("-")[0].split(".")[:3])
 if _v < MIN_LIBOQS:
     raise RuntimeError(f"ABEERSSS requires liboqs >= {MIN_LIBOQS}, found {oqs.oqs_version()}")

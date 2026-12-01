@@ -1,0 +1,1 @@
+{"ML-KEM keyGen": 25, "ML-KEM encap/decap": 55, "ML-DSA keyGen": 25, "ML-DSA sigGen": 120, "ML-DSA sigVer": 60, "SLH-DSA keyGen": 10, "SLH-DSA sigGen": 52, "SLH-DSA sigVer": 42}

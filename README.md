@@ -16,8 +16,8 @@ Designed by **Dr. Abeer Alshammari** ([@abeersss](https://github.com/abeersss)) 
   = SHA3(all)  ├── X25519              (elliptic curves, RFC 7748)
                └── your secret PSK     (256-bit, known only to you)
 
- authenticity: ML-DSA-65 (lattice)  AND  SLH-DSA (hash-only)    — both must verify
- key custody : Shamir 3-of-5 split of the private key            — 2 stolen shares reveal nothing
+ authenticity: ML-DSA-65 (lattice)  AND  SLH-DSA (hash-only)    : both must verify
+ key custody : Shamir 3-of-5 split of the private key            : 2 stolen shares reveal nothing
 ```
 
 To recover a session key, an attacker has to break **lattices AND codes AND elliptic curves**, **and** steal the PSK.
@@ -53,7 +53,7 @@ independent `dilithium-py` pass all 210. ABEERSSS refuses liboqs < 0.16, and its
 | Decapsulate / decrypt | 1.03 ms | 0.34 ms |
 | Public key | 262,348 B | 294 B |
 | Ciphertext | 1,228 B | 256 B |
-| Dual sign / verify | 25.4 ms / 1.3 ms | — |
+| Dual sign / verify | 25.4 ms / 1.3 ms | not applicable |
 
 The trade-off is a large public key (from McEliece), which suits long-term keys exchanged once (archives, VPN gateways, firmware, government records).
 

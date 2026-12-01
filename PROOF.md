@@ -1,4 +1,4 @@
-# ABEERSSS — Security Proofs (sketch level, for peer review)
+# ABEERSSS: Security Proofs (sketch level, for peer review)
 
 Author: Dr. Abeer Alshammari. Status: research prototype, **not yet peer-reviewed**.
 
@@ -10,7 +10,7 @@ Components: `KEM_L` = ML-KEM-768, `KEM_C` = Classic McEliece-348864,
 K = H( VERSION, ss_L, ss_C, ss_X, ct_X, pk_X, H(ct_L‖ct_C‖ct_X), H(pk_L‖pk_C‖pk_X), psk, ctx )
 ```
 
-## Theorem 1 — Robust combiner (at-least-one-secure)
+## Theorem 1: Robust combiner (at-least-one-secure)
 In the random-oracle model (ROM), for any IND-CCA2 adversary **A** against ABEERSSS making
 `q_D` decapsulation and `q_H` hash queries, and for **each** i ∈ {L, C, X}, there is an adversary **B_i** with
 
@@ -30,7 +30,7 @@ Adv^{IND-CCA2}_{ABEERSSS}(A) ≤ Adv^{IND-CCA2}_{KEM_i}(B_i) + (q_H + q_D) / 2^2
 Because this holds for **every** i, **A** has to break **all three** assumptions to win:
 module-LWE (lattices), binary Goppa decoding (codes) and Gap-DH on Curve25519.
 
-## Theorem 2 — PSK layer (secret known only to the user)
+## Theorem 2: PSK layer (secret known only to the user)
 If `psk` is uniform in {0,1}^256 and unknown to the adversary, then even an adversary who is **given**
 `ss_L, ss_C, ss_X` (every public-key component broken) has
 
@@ -42,12 +42,12 @@ Adv ≲ O(q_H^2 / 2^256) (quantum: Grover-style search, so ≈128-bit post-quant
 This is the honest version of "unknown to attackers": the algorithm is public (Kerckhoffs's principle), and the
 **key material** is unknown. Unlike a secret algorithm, it can't be reverse-engineered by AI analysis of binaries or traffic.
 
-## Theorem 3 — Shamir t-of-n key custody (information-theoretic)
+## Theorem 3: Shamir t-of-n key custody (information-theoretic)
 For a degree-(t−1) polynomial over GF(2^8) with uniform coefficients, any t−1 shares are uniformly
 distributed and independent of the secret. This is **perfect secrecy**: no adversary, classical, quantum or AI, with any amount
 of compute learns anything from t−1 shares. (Shamir, CACM 1979.)
 
-## Theorem 4 — Dual signatures (AND-combiner)
+## Theorem 4: Dual signatures (AND-combiner)
 A signature is accepted only if **both** ML-DSA-65 and SLH-DSA-SHA2-128f verify on `H(VERSION, pk_L, pk_H, msg)`.
 A forgery against ABEERSSS gives a forgery against each component, so
 

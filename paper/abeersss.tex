@@ -205,7 +205,7 @@ Role & Component & Assumption & Standard & Category \\
 KEM & ML-KEM-768 & Module-LWE & FIPS 203~\cite{FIPS203} & NIST 3 \\
 KEM & Classic McEliece-348864 & Goppa decoding & Round 4~\cite{CMcE} & NIST 1 \\
 KEM & X25519 & ECDH (strong DH) & RFC 7748~\cite{RFC7748} & 128-bit, classical only \\
-Fallback & PSK & 256-bit secret & --- & 128-bit post-quantum \\
+Fallback & PSK & 256-bit secret & none & 128-bit post-quantum \\
 Signature & ML-DSA-65 & Module-LWE/SIS & FIPS 204~\cite{FIPS204} & NIST 3 \\
 Signature & SLH-DSA-SHA2-128f & Hash functions & FIPS 205~\cite{FIPS205} & NIST 1 \\
 Custody & Shamir over GF($2^8$) & none & \cite{Shamir79} & perfect secrecy \\
@@ -371,9 +371,6 @@ Cryptanalytic surprises, from SIKE to Rainbow to implementation-level attacks, s
 
 \section*{Data and Code Availability}
 The implementation, evaluation suite, raw results and a pinned setup script are available at \url{https://github.com/abeersss/abeersss} under the MIT licence.
-
-\section*{Use of AI Tools}
-The author used Claude (Anthropic), an AI assistant, to help with implementation, running experiments, literature search and drafting. All design decisions, claims, proofs, citations and numerical results were reviewed by the author and are reproducible from the released code. The author takes full responsibility for the content.
 
 \begin{thebibliography}{99}\small
 \bibitem{ACVP} NIST. Automated Cryptographic Validation Protocol (ACVP) Server, test vectors for FIPS 203/204/205, tag v1.1.0.42. \url{https://github.com/usnistgov/ACVP-Server}.

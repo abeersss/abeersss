@@ -1,4 +1,4 @@
-"""Shamir Secret Sharing over GF(2^8) (AES polynomial 0x11B) — the 'SSS' in ABEERSSS.
+"""Shamir Secret Sharing over GF(2^8) (AES polynomial 0x11B), the 'SSS' in ABEERSSS.
 
 Splits a secret byte-string into n shares; any t reconstruct it, and any t-1
 shares are statistically independent of the secret (information-theoretic,

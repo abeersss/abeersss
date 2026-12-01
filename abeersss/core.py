@@ -1,5 +1,5 @@
 """
-ABEERSSS v1 — Algorithm-diverse, Bound Encapsulation with Entropy-Robust
+ABEERSSS v1: Algorithm-diverse, Bound Encapsulation with Entropy-Robust
 Secret Sharing & Signatures.
 
 Designed by Dr. Abeer Alshammari (github.com/abeersss).
